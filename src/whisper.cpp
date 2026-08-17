@@ -8587,20 +8587,36 @@ static float voice_length(const std::string & text) {
     return res;
 }
 
-// average the fabs of the signal
+// mean absolute amplitude in a centered window; samples beyond the signal are zero
+// A sliding-window running sum makes the computation O(n), which matters for long inputs.
 static std::vector<float> get_signal_energy(const float * signal, int n_samples, int n_samples_per_half_window) {
     const int hw = n_samples_per_half_window;
+    const int win = 2*hw + 1;
 
     std::vector<float> result(n_samples);
 
+    if (n_samples == 0) {
+        return result;
+    }
+
+    // initial window covers [0, min(hw, n_samples-1)]
+    float sum = 0.0f;
+    for (int i = 0; i <= hw && i < n_samples; i++) {
+        sum += fabs(signal[i]);
+    }
+
     for (int i = 0; i < n_samples; i++) {
-        float sum = 0;
-        for (int j = -hw; j <= hw; j++) {
-            if (i + j >= 0 && i + j < n_samples) {
-                sum += fabs(signal[i + j]);
-            }
+        result[i] = sum/win;
+
+        // slide the window right for the next sample
+        // drop the sample leaving the window on the left
+        if (i - hw >= 0) {
+            sum -= fabs(signal[i - hw]);
         }
-        result[i] = sum/(2*hw + 1);
+        // add the sample entering the window on the right
+        if (i + hw + 1 < n_samples) {
+            sum += fabs(signal[i + hw + 1]);
+        }
     }
 
     return result;
